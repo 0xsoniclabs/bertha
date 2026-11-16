@@ -125,7 +125,7 @@ jobs:
       with:
         path: bertha
     - name: clone Carmen
-      run: git clone --depth 1 https://github.com/0xsoniclabs/carmen
+      run: git clone --depth 1 --branch sonic_2.2 https://github.com/0xsoniclabs/carmen
     - name: clone Tracy
       run: git clone --depth 1 https://github.com/0xsoniclabs/tracy
     - name: check if carmen and tracy patches apply
