@@ -30,6 +30,7 @@ import (
 	"github.com/0xsoniclabs/sonic/gossip/evmstore"
 	"github.com/0xsoniclabs/sonic/inter"
 	sonicstate "github.com/0xsoniclabs/sonic/inter/state"
+	"github.com/0xsoniclabs/sonic/opera"
 	"github.com/0xsoniclabs/tosca/go/geth_adapter"
 	"github.com/0xsoniclabs/tosca/go/tosca"
 	"github.com/0xsoniclabs/tracy"
@@ -164,7 +165,8 @@ func applyBlockWithProcessor(
 	processed := processor.ProcessWithDifficulty(
 		evmBlock,
 		stateDB,
-		freeze.NewRegistryChecker(false, stateDB),
+		// Ethereum has no account freeze; empty upgrades leave AccountFreeze off.
+		freeze.NewRegistryChecker(opera.Upgrades{}, stateDB),
 		vmConfig,
 		block.GasLimit(),
 		&usedGas,
