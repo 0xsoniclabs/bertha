@@ -189,3 +189,6 @@ jobs:
       uses: Swatinem/rust-cache@v2
     - name: cargo deny
       uses: EmbarkStudios/cargo-deny-action@v2
+      # Bertha is a testing tool, and advisories fail CI too often to be worth it.
+      with:
+        command: check bans licenses sources
