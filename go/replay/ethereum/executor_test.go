@@ -282,7 +282,7 @@ func TestApplyBlockWithProcessor_RunsSystemCallsOfActiveUpgradesAndReportsTheirF
 			for key, value := range tt.storage {
 				st.DB.SetState(cc.Address(tt.address), key, value)
 			}
-			st.DB.EndTransaction()
+			st.DB.EndTransaction(carmen.CANCUN)
 			handle, err := state.EndBlockAndCommit(st, 0)
 			require.NoError(t, err)
 			require.NoError(t, handle.Wait())
@@ -531,7 +531,7 @@ func TestApplyBlockWithProcessor_ReportsFailures(t *testing.T) {
 					processor.EXPECT().
 						ProcessWithDifficulty(anyArg, anyArg, anyArg, anyArg, anyArg, anyArg, anyArg, anyArg, anyArg).
 						Return(evmcore.ProcessSummary{}),
-					db.EXPECT().EndTransaction(),
+					db.EXPECT().EndTransaction(carmen.CANCUN),
 					db.EXPECT().EndBlock(uint64(5)).Return(nil, injected),
 				)
 			},

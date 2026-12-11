@@ -152,7 +152,7 @@ func (s *State) ApplyGenesis(genesis *makefakegenesis.GenesisJson) error {
 			s.DB.SetState(cc.Address(address), cc.Key(key), cc.Value(value))
 		}
 	}
-	s.DB.EndTransaction()
+	s.DB.EndTransaction(carmen.CANCUN)
 	if _, err := EndBlockAndCommit(s, 0); err != nil {
 		return err
 	}

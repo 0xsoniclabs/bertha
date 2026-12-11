@@ -138,7 +138,7 @@ func applyCorrections(stateDB carmen.VmStateDB, corrections map[common.Address]C
 			}
 		}
 	}
-	stateDB.EndTransaction()
+	stateDB.EndTransaction(carmen.CANCUN)
 }
 
 func setBalance(stateDB carmen.VmStateDB, address common.Address, balance *big.Int) {

@@ -167,7 +167,7 @@ func TestState_ApplyGenesis_ReturnsErrorIfEndBlockFails(t *testing.T) {
 	gomock.InOrder(
 		db.EXPECT().BeginBlock(),
 		db.EXPECT().BeginTransaction(),
-		db.EXPECT().EndTransaction(),
+		db.EXPECT().EndTransaction(carmen.CANCUN),
 		db.EXPECT().EndBlock(uint64(0)).Return(nil, issue),
 	)
 

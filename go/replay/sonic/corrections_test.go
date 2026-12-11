@@ -188,7 +188,7 @@ func TestApplyCorrections_AppliesCorrectionsToStateDB(t *testing.T) {
 	stateDB.EXPECT().AddBalance(cc.Address(address), balanceDiff)
 	stateDB.EXPECT().GetState(cc.Address(address), storageKey).Return(oldStorageValue)
 	stateDB.EXPECT().SetState(cc.Address(address), storageKey, newStorageValue)
-	stateDB.EXPECT().EndTransaction()
+	stateDB.EXPECT().EndTransaction(carmen.CANCUN)
 
 	logger.EXPECT().Info("Applying corrections", "block", blockNumber)
 	logger.EXPECT().Info("Correcting balance",
