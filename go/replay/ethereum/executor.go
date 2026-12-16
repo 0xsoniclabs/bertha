@@ -166,7 +166,7 @@ func applyBlockWithProcessor(
 		evmBlock,
 		stateDB,
 		// Ethereum has no account freeze; empty upgrades leave AccountFreeze off.
-		freeze.NewRegistryChecker(opera.Upgrades{}, stateDB),
+		freeze.NewUncachedRegistryChecker(opera.Upgrades{}, stateDB),
 		vmConfig,
 		block.GasLimit(),
 		&usedGas,

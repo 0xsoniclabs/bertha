@@ -37,16 +37,17 @@ import (
 	"github.com/Fantom-foundation/lachesis-base/inter/idx"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/core/vm"
 	gethlog "github.com/ethereum/go-ethereum/log"
 )
 
 // Executor is the Sonic implementation of the replay's BlockExecutor. It
 // executes blocks with Sonic's block processing (gossip.Ledger).
 type Executor struct {
-	metadataStore MetadataStore
-	evm           *evmmodule.EVMModule
-	ledger        gossip.Ledger
-	store         *ledgerStore
+	metadataStore      MetadataStore
+	interpreterFactory vm.InterpreterFactory
+	ledger             gossip.Ledger
+	store              *ledgerStore
 }
 
 // NewExecutor returns an Executor whose ledger's head is the block of the given
@@ -70,8 +71,8 @@ func NewExecutor(
 	// Discard geth logging temporarily.
 	gethlog.SetDefault(gethlog.NewLogger(gethlog.DiscardHandler()))
 
-	evm := evmmodule.NewForReplay(geth_adapter.NewGethInterpreterFactory(interpreter))
-	ledger := gossip.NewLedger(store, evm, nil, false)
+	interpreterFactory := geth_adapter.NewGethInterpreterFactory(interpreter)
+	ledger := gossip.NewLedger(store, evmmodule.NewForReplay(interpreterFactory), nil, false)
 
 	// Restore the loggers. gethlog.SetDefault comes first since it also
 	// replaces slog's default and log's output.
@@ -81,10 +82,10 @@ func NewExecutor(
 	log.SetFlags(logFlags)
 
 	return &Executor{
-		metadataStore: metadataStore,
-		evm:           evm,
-		ledger:        ledger,
-		store:         store,
+		metadataStore:      metadataStore,
+		interpreterFactory: interpreterFactory,
+		ledger:             ledger,
+		store:              store,
 	}, nil
 }
 
@@ -138,7 +139,8 @@ func (e *Executor) ExecuteBlockOnArchive(
 	}
 	store.stateDB = evmstore.CreateNonCommittableCarmenStateDb(archive, nil)
 	store.hashHistory = hashHistory
-	throwawayLedger := gossip.NewLedger(store, e.evm, nil, false)
+	// An EVM module must not be shared between concurrent executions.
+	throwawayLedger := gossip.NewLedger(store, evmmodule.NewForReplay(e.interpreterFactory), nil, false)
 	_, receipts, err := executeBlock(throwawayLedger, e.metadataStore, block, nil)
 	if err != nil {
 		return nil, err
