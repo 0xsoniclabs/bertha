@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"math/big"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -596,6 +597,24 @@ func TestExecutor_ExecuteBlockOnArchive_ReproducesReceiptsOfExecuteBlock(t *test
 	require.Greater(t, receipts[0].GasUsed, uint64(21_000))
 	require.Equal(t, receipts[0].GasUsed, archived[0].GasUsed)
 	require.Equal(t, receipts[0].Status, archived[0].Status)
+}
+
+func TestExecutor_ExecuteBlockOnArchive_RunsConcurrentlyWithExecuteBlock(t *testing.T) {
+	// The race detector reports unsynchronized state shared by the executions.
+	executor, state, blocks := newTestExecutor(t, sonicMetadataStore())
+	parentHeader := executor.store.head.GetEthereumHeader()
+	block, next := withTransactions(t, blocks[1]), withTransactions(t, blocks[2])
+	_, err := executeLiveBlock(executor, state, block)
+	require.NoError(t, err)
+	require.NoError(t, state.DB.Flush())
+
+	var wg sync.WaitGroup
+	var archiveErr error
+	wg.Go(func() { _, archiveErr = executor.ExecuteBlockOnArchive(state, block, parentHeader, blockHashes{}) })
+	_, err = executeLiveBlock(executor, state, next)
+	wg.Wait()
+	require.NoError(t, err)
+	require.NoError(t, archiveErr)
 }
 
 func TestNewLedgerStore_RebuildsRecordedHead(t *testing.T) {
