@@ -81,8 +81,8 @@ pub fn import_era(
     )
 }
 
-/// Imports blocks from a directory containing `.erae` files into the database located in `app_dir`,
-/// and optionally verifies the parent hashes.
+/// Imports blocks from a directory containing `.ere` or `.erae` files into the database located in
+/// `app_dir`, and optionally verifies the parent hashes.
 pub fn import_erae(
     app_dir: impl AsRef<Path>,
     erae_dir_path: impl AsRef<Path>,

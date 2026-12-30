@@ -55,9 +55,10 @@ pub enum Command {
     /// into the block database. The blocks are stored under the specified chain, which can be a
     /// name (e.g. `sonic`, `sepolia`) or a numeric ID.
     ImportEra { era_dir: PathBuf, chain: Chain },
-    /// Import all blocks from the specified directory (which is expected to contain `.erae` files)
-    /// into the block database, and optionally also verify the parent hashes. The blocks are stored
-    /// under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID.
+    /// Import all blocks from the specified directory (which is expected to contain `.ere` or
+    /// `.erae` files) into the block database, and optionally also verify the parent hashes. The
+    /// blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`)
+    /// or a numeric ID.
     ImportErae {
         erae_dir: PathBuf,
         chain: Chain,
@@ -191,7 +192,7 @@ Commands:
   import-gfile                 Import all blocks from the specified snapshot (`.g`) file into the block database, and optionally also verify the parent hashes
   import-era1                  Import all blocks from the specified directory (which is expected to contain `.era1` files) into the block database, and optionally also verify the parent hashes. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-era                   Import all blocks from the specified directory (which is expected to contain `.era` files) into the block database. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
-  import-erae                  Import all blocks from the specified directory (which is expected to contain `.erae` files) into the block database, and optionally also verify the parent hashes. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
+  import-erae                  Import all blocks from the specified directory (which is expected to contain `.ere` or `.erae` files) into the block database, and optionally also verify the parent hashes. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-rules-update-heights  Import rules update heights from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-corrections           Import corrections from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-failed-bundles        Import failed bundles from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID

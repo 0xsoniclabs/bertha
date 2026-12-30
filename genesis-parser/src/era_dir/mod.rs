@@ -35,7 +35,7 @@ mod era;
 mod era1;
 mod erae;
 
-/// An accessor to parsed blocks from a directory containing files with extension `R::EXTENSION`.
+/// An accessor to parsed blocks from a directory containing files with one of `R::EXTENSIONS`.
 pub struct EraDir<R: FileReader> {
     files: Vec<PathBuf>,
     chain_id: u64,
@@ -43,7 +43,7 @@ pub struct EraDir<R: FileReader> {
 }
 
 impl<R: FileReader> EraDir<R> {
-    /// Opens the directory at the given path and scans for files with extension `R::EXTENSION`.
+    /// Opens the directory at the given path and scans for files with one of `R::EXTENSIONS`.
     pub fn open(path: impl AsRef<Path>, chain_id: u64) -> Result<Self, Error> {
         let _span = tracy_client::span!("EraDir::open");
         let mut files = Vec::new();
@@ -52,7 +52,8 @@ impl<R: FileReader> EraDir<R> {
             let entry = entry?;
             if entry.file_type()?.is_file() {
                 let path = entry.path();
-                if path.extension().and_then(OsStr::to_str) == Some(R::EXTENSION) {
+                let extension = path.extension().and_then(OsStr::to_str);
+                if extension.is_some_and(|e| R::EXTENSIONS.contains(&e)) {
                     files.push(path);
                 }
             }
@@ -61,7 +62,7 @@ impl<R: FileReader> EraDir<R> {
         if files.is_empty() {
             return Err(Error::Era(format!(
                 "directory does not contain any {} files",
-                R::EXTENSION
+                R::EXTENSIONS.join(" or ")
             )));
         }
 
@@ -108,7 +109,7 @@ impl<R: FileReader> EraDir<R> {
 
 /// A trait for reading and parsing blocks from a specific file format.
 pub trait FileReader {
-    const EXTENSION: &'static str;
+    const EXTENSIONS: &'static [&'static str];
 
     fn read_file(
         path: impl AsRef<Path>,
@@ -119,7 +120,7 @@ pub trait FileReader {
 pub struct Era1FileReader;
 
 impl FileReader for Era1FileReader {
-    const EXTENSION: &'static str = "era1";
+    const EXTENSIONS: &'static [&'static str] = &["era1"];
 
     /// Reads and parses a single `.era1` file at the given path, returning an iterator over its
     /// blocks.
@@ -140,7 +141,7 @@ impl FileReader for Era1FileReader {
 pub struct EraFileReader;
 
 impl FileReader for EraFileReader {
-    const EXTENSION: &'static str = "era";
+    const EXTENSIONS: &'static [&'static str] = &["era"];
 
     /// Reads and parses a single `.era` file at the given path, returning an iterator over its
     /// blocks.
@@ -169,10 +170,10 @@ impl FileReader for EraFileReader {
 pub struct EraEFileReader;
 
 impl FileReader for EraEFileReader {
-    const EXTENSION: &'static str = "erae";
+    const EXTENSIONS: &'static [&'static str] = &["ere", "erae"];
 
-    /// Reads and parses a single `.erae` file at the given path, returning an iterator over its
-    /// blocks.
+    /// Reads and parses a single `.ere` or `.erae` file at the given path, returning an iterator
+    /// over its blocks.
     fn read_file(
         path: impl AsRef<Path>,
         _chain_id: u64,
@@ -270,6 +271,21 @@ fn try_get_beacon_fork(slot_index: u64, chain_id: u64) -> Option<ForkName> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[rstest::rstest]
+    #[case::ere("ere")]
+    #[case::erae("erae")]
+    fn open_finds_ere_files_with_either_extension(#[case] extension: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir
+            .path()
+            .join("hoodi-00000-6fac6299")
+            .with_extension(extension);
+        File::create(&file).unwrap();
+
+        let era_dir = EraDir::<EraEFileReader>::open(dir.path(), 1).unwrap();
+        assert_eq!(era_dir.files, [file]);
+    }
 
     #[test]
     fn open_fails_for_directory_without_matching_files() {
