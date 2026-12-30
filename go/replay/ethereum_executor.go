@@ -37,7 +37,7 @@ func (e *ethereumExecutor) ExecuteBlock(state *State, block *types.Block, hashHi
 
 	// Reconstruct the complete header by filling in fields that are derived
 	// from processing the block, which are not stored in the block DB when
-	// importing from era files.
+	// importing from files without receipts.
 	completeHeader := block.Header()
 	completeHeader.GasUsed = usedGas
 	completeHeader.Bloom = types.MergeBloom(receipts)
