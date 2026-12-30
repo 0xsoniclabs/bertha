@@ -17,7 +17,7 @@
 use std::{fs::File, io::BufReader, path::Path};
 
 use bertha_types::{Block, Hash, HexConvert};
-use genesis_parser::{Era1FileReader, EraDir, EraEFileReader, EraFileReader, GFile};
+use genesis_parser::{EraDir, GFile};
 use prost::Message;
 
 use crate::{
@@ -28,58 +28,6 @@ use crate::{
 };
 
 const BATCH_SIZE: usize = 100_000_000; // in bytes
-
-/// Imports blocks from a directory containing `.era1` files into the database located in `app_dir`,
-/// and optionally verifies the parent hashes.
-pub fn import_era1(
-    app_dir: impl AsRef<Path>,
-    era_dir_path: impl AsRef<Path>,
-    chain_id: u64,
-    verify: bool,
-    cancel_indicator: &impl CancelIndicator,
-    mut writer: impl std::io::Write,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _span = tracy_client::span!("import_era1");
-    let (cfg, mut db) = open_app_dir(app_dir, false)?;
-
-    let era_dir = EraDir::<Era1FileReader>::open(era_dir_path, chain_id)?;
-    let blocks = era_dir.blocks();
-
-    import(
-        cfg,
-        &mut db,
-        blocks,
-        chain_id,
-        verify,
-        cancel_indicator,
-        &mut writer,
-    )
-}
-
-/// Imports blocks from a directory containing `.era` files into the database located in `app_dir`.
-pub fn import_era(
-    app_dir: impl AsRef<Path>,
-    era_dir_path: impl AsRef<Path>,
-    chain_id: u64,
-    cancel_indicator: &impl CancelIndicator,
-    mut writer: impl std::io::Write,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _span = tracy_client::span!("import_era");
-    let (cfg, mut db) = open_app_dir(app_dir, false)?;
-
-    let era_dir = EraDir::<EraFileReader>::open(era_dir_path, chain_id)?;
-    let blocks = era_dir.blocks();
-
-    import(
-        cfg,
-        &mut db,
-        blocks,
-        chain_id,
-        false,
-        cancel_indicator,
-        &mut writer,
-    )
-}
 
 /// Imports blocks from a directory containing `.ere` or `.erae` files into the database located in
 /// `app_dir`, and optionally verifies the parent hashes.
@@ -93,7 +41,7 @@ pub fn import_erae(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (cfg, mut db) = open_app_dir(app_dir, false)?;
 
-    let era_dir = EraDir::<EraEFileReader>::open(erae_dir_path, chain_id)?;
+    let era_dir = EraDir::open(erae_dir_path)?;
     let blocks = era_dir.blocks();
 
     import(
@@ -318,8 +266,6 @@ mod tests {
     type EmptyResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
     #[rstest::rstest]
-    #[case::import_era1(|path: &Path, w: &mut Vec<u8>| import_era1(path, "somepath", 123, true, &CancellationToken::new(), w))]
-    #[case::import_era(|path: &Path, w: &mut Vec<u8>| import_era(path, "somepath", 123, &CancellationToken::new(), w))]
     #[case::import_erae(|path: &Path, w: &mut Vec<u8>| import_erae(path, "somepath", 123, true, &CancellationToken::new(), w))]
     #[case::import_gfile(|path: &Path, w: &mut Vec<u8>| import_gfile(path, "somepath", true, &CancellationToken::new(), w))]
     fn import_function_fails_if_app_dir_is_not_initialized(
