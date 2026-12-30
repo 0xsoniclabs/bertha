@@ -27,11 +27,19 @@ import (
 	"github.com/ethereum/go-ethereum/params"
 )
 
+// hoodiChainConfig is geth's Hoodi config with the Amsterdam time, which the geth
+// version used by Sonic does not schedule yet.
+var hoodiChainConfig = func() *params.ChainConfig {
+	cfg := *params.HoodiChainConfig
+	cfg.AmsterdamTime = new(uint64(1797361944))
+	return &cfg
+}()
+
 // ethereumChainConfigMap maps chain IDs of Ethereum networks to their corresponding chain configurations.
 var ethereumChainConfigMap = map[uint64]*params.ChainConfig{
 	params.MainnetChainConfig.ChainID.Uint64(): params.MainnetChainConfig,
 	params.SepoliaChainConfig.ChainID.Uint64(): params.SepoliaChainConfig,
-	params.HoodiChainConfig.ChainID.Uint64():   params.HoodiChainConfig,
+	hoodiChainConfig.ChainID.Uint64():          hoodiChainConfig,
 }
 
 // IsEthereum checks if the given chain ID corresponds to a known Ethereum chain.

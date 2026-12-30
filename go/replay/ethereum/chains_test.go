@@ -75,24 +75,34 @@ func TestGetChainConfigAndUpgrades_MapsUpgradesInEffectAtBlock(t *testing.T) {
 }
 
 func TestEndBeforeUnsupportedFork_EndsEthereumChainsBeforeTheFirstUnsupportedBlock(t *testing.T) {
-	amsterdamTime := *params.SepoliaChainConfig.AmsterdamTime
-	blocks := func(yield func(*blockdb.Block, error) bool) {
-		for i, timestamp := range []uint64{amsterdamTime - 2, amsterdamTime - 1, amsterdamTime, amsterdamTime + 1} {
-			if !yield(&blockdb.Block{Number: 20_000_000 + uint64(i), Timestamp: timestamp}, nil) {
-				return
+	tests := map[string]struct {
+		chainID       uint64
+		amsterdamTime uint64
+	}{
+		"Sepolia": {chainID: 11155111, amsterdamTime: 1791294816},
+		"Hoodi":   {chainID: 560048, amsterdamTime: 1797361944},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			blocks := func(yield func(*blockdb.Block, error) bool) {
+				for i, timestamp := range []uint64{tt.amsterdamTime - 2, tt.amsterdamTime - 1, tt.amsterdamTime, tt.amsterdamTime + 1} {
+					if !yield(&blockdb.Block{Number: 20_000_000 + uint64(i), Timestamp: timestamp}, nil) {
+						return
+					}
+				}
 			}
-		}
-	}
 
-	logger := utils.NewMockLogger(gomock.NewController(t))
-	logger.EXPECT().Warn("Ending replay before the first block of an unsupported fork", "fork", "Amsterdam", "block", uint64(20_000_002), "timestamp", amsterdamTime)
+			logger := utils.NewMockLogger(gomock.NewController(t))
+			logger.EXPECT().Warn("Ending replay before the first block of an unsupported fork", "fork", "Amsterdam", "block", uint64(20_000_002), "timestamp", tt.amsterdamTime)
 
-	var got []uint64
-	for block, err := range EndBeforeUnsupportedFork(blocks, params.SepoliaChainConfig.ChainID.Uint64(), logger) {
-		require.NoError(t, err)
-		got = append(got, block.Number)
+			var got []uint64
+			for block, err := range EndBeforeUnsupportedFork(blocks, tt.chainID, logger) {
+				require.NoError(t, err)
+				got = append(got, block.Number)
+			}
+			require.Equal(t, []uint64{20_000_000, 20_000_001}, got)
+		})
 	}
-	require.Equal(t, []uint64{20_000_000, 20_000_001}, got)
 }
 
 func TestEndBeforeUnsupportedFork_ForwardsErrors(t *testing.T) {
