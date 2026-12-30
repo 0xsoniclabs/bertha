@@ -220,6 +220,9 @@ func Replay(ctx context.Context, args ReplayArgs) (err error) {
 	defer func() { progressLogger.LogSummary() }()
 
 	blocks := blockDb.GetRange(chainID, args.StartBlock, args.EndBlock)
+	if isEthereum(chainID) {
+		blocks = endBeforeAmsterdam(blocks, chainID, slog.Default())
+	}
 
 	replayLoopContext := ReplayLoopContext{
 		overwriteStateRoot:  args.OverwriteStateRoot,

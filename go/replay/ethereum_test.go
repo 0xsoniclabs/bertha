@@ -17,13 +17,17 @@
 package replay
 
 import (
+	"fmt"
 	"math/big"
 	"testing"
 
+	"github.com/0xsoniclabs/bertha/blockdb"
+	"github.com/0xsoniclabs/bertha/utils"
 	"github.com/0xsoniclabs/sonic/opera"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestGetEthereumChainConfigAndRules_MapsUpgradesInEffectAtBlock(t *testing.T) {
@@ -49,4 +53,48 @@ func TestGetEthereumChainConfigAndRules_MapsUpgradesInEffectAtBlock(t *testing.T
 			require.Equal(t, opera.Rules{Upgrades: tt.upgrades}, rules)
 		})
 	}
+}
+
+func TestEndBeforeAmsterdam_EndsEthereumChainsBeforeTheFirstAmsterdamBlock(t *testing.T) {
+	tests := map[string]struct {
+		chainID       uint64
+		amsterdamTime uint64
+	}{
+		"Sepolia": {chainID: 11155111, amsterdamTime: 1791294816},
+		"Hoodi":   {chainID: 560048, amsterdamTime: 1797361944},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			blocks := func(yield func(*blockdb.Block, error) bool) {
+				for i, timestamp := range []uint64{tt.amsterdamTime - 2, tt.amsterdamTime - 1, tt.amsterdamTime, tt.amsterdamTime + 1} {
+					if !yield(&blockdb.Block{Number: 20_000_000 + uint64(i), Timestamp: timestamp}, nil) {
+						return
+					}
+				}
+			}
+
+			logger := utils.NewMockLogger(gomock.NewController(t))
+			logger.EXPECT().Warn(gomock.Any(), "block", uint64(20_000_002), "timestamp", tt.amsterdamTime)
+
+			var got []uint64
+			for block, err := range endBeforeAmsterdam(blocks, tt.chainID, logger) {
+				require.NoError(t, err)
+				got = append(got, block.Number)
+			}
+			require.Equal(t, []uint64{20_000_000, 20_000_001}, got)
+		})
+	}
+}
+
+func TestEndBeforeAmsterdam_ForwardsErrors(t *testing.T) {
+	injected := fmt.Errorf("injected")
+	blocks := func(yield func(*blockdb.Block, error) bool) {
+		yield(nil, injected)
+	}
+
+	var errs []error
+	for _, err := range endBeforeAmsterdam(blocks, sepoliaChainConfig.ChainID.Uint64(), utils.NewMockLogger(gomock.NewController(t))) {
+		errs = append(errs, err)
+	}
+	require.Equal(t, []error{injected}, errs)
 }
