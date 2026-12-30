@@ -21,7 +21,7 @@ use std::{
 
 pub use fetch::fetch;
 pub use fetch_metadata::fetch_metadata;
-pub use import::{import_erae, import_gfile};
+pub use import::{import_ere, import_gfile};
 pub use import_metadata::{import_corrections, import_failed_bundles, import_rules_update_heights};
 use indicatif::{ProgressBar, style::TemplateError};
 pub use init::init;
@@ -148,13 +148,13 @@ pub async fn execute(
         Command::ImportGfile { gfile, verify } => {
             cmd::import_gfile(args.dir, gfile, verify, &cancellation_token, &mut output)
         }
-        Command::ImportErae {
-            erae_dir,
+        Command::ImportEre {
+            ere_dir,
             chain,
             verify,
-        } => cmd::import_erae(
+        } => cmd::import_ere(
             args.dir,
-            erae_dir,
+            ere_dir,
             chain.to_chain_id(),
             verify,
             &cancellation_token,

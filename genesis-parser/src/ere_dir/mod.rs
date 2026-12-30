@@ -25,18 +25,17 @@ use reth_era::{common::file_ops::StreamReader, ere::file::EreReader};
 
 use crate::Error;
 
-mod common;
-mod erae;
+mod convert;
 
 /// An accessor to parsed blocks from a directory containing `.ere` or `.erae` files.
-pub struct EraDir {
+pub struct EreDir {
     files: Vec<PathBuf>,
 }
 
-impl EraDir {
+impl EreDir {
     /// Opens the directory at the given path and scans for `.ere` and `.erae` files.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
-        let _span = tracy_client::span!("EraDir::open");
+        let _span = tracy_client::span!("EreDir::open");
         let mut files = Vec::new();
 
         for entry in fs::read_dir(&path)? {
@@ -51,7 +50,7 @@ impl EraDir {
         }
 
         if files.is_empty() {
-            return Err(Error::Era(
+            return Err(Error::Ere(
                 "directory does not contain any ere or erae files".to_string(),
             ));
         }
@@ -59,12 +58,12 @@ impl EraDir {
         Ok(Self { files })
     }
 
-    /// Returns and iterator over blocks in descending order (w.r.t. block number). Because the
+    /// Returns an iterator over blocks in descending order (w.r.t. block number). Because the
     /// files are parsed lazily while consuming the iterator, the yielded items are of type
     /// `Result<Block, Error>` to be able to propagate errors during parsing. Once an error was
     /// returned, the iterator will not yield any more blocks.
     pub fn blocks(mut self) -> impl Iterator<Item = Result<Block, Error>> {
-        let _span = tracy_client::span!("EraDir::blocks");
+        let _span = tracy_client::span!("EreDir::blocks");
         // File naming convention: <config-name>-<era-number>-<short-block-hash>.ere
         //     - config-name is the name of the network (mainnet, sepolia, hoodi, etc)
         //     - era-number is the number of the era stored in the file - for example, the genesis
@@ -75,7 +74,7 @@ impl EraDir {
         // the file name in reverse order, sorts the files according to their era number.
         self.files.sort_by(|a, b| b.cmp(a)); // sort in reverse
 
-        self.files.into_iter().flat_map(|path| {
+        let blocks = self.files.into_iter().flat_map(|path| {
             let _file_span = tracy_client::span!("process_file");
             match read_file(path) {
                 Ok(blocks) => {
@@ -87,6 +86,13 @@ impl EraDir {
                 }
                 Err(err) => vec![Err(err)],
             }
+        });
+        blocks.scan(false, |failed, block| {
+            if *failed {
+                return None;
+            }
+            *failed = block.is_err();
+            Some(block)
         })
     }
 }
@@ -99,7 +105,7 @@ fn read_file(path: impl AsRef<Path>) -> Result<impl Iterator<Item = Result<Block
     Ok(reader.iter().map(|result| {
         result
             .map_err(Error::E2S)
-            .and_then(|block| erae::convert_block(&block))
+            .and_then(|block| convert::convert_block(&block))
     }))
 }
 
@@ -118,17 +124,26 @@ mod tests {
             .with_extension(extension);
         File::create(&file).unwrap();
 
-        let era_dir = EraDir::open(dir.path()).unwrap();
-        assert_eq!(era_dir.files, [file]);
+        let ere_dir = EreDir::open(dir.path()).unwrap();
+        assert_eq!(ere_dir.files, [file]);
     }
 
     #[test]
     fn open_fails_for_directory_without_matching_files() {
         let dir = tempfile::tempdir().unwrap();
 
-        let result = EraDir::open(dir.path());
+        let result = EreDir::open(dir.path());
         assert!(
-            matches!(result, Err(Error::Era(msg)) if msg == "directory does not contain any ere or erae files")
+            matches!(result, Err(Error::Ere(msg)) if msg == "directory does not contain any ere or erae files")
         );
+    }
+
+    #[test]
+    fn blocks_stops_after_first_error() {
+        let files = vec!["missing-0.ere".into(), "missing-1.ere".into()];
+
+        let mut blocks = EreDir { files }.blocks();
+        assert!(matches!(blocks.next(), Some(Err(Error::Io(_)))));
+        assert!(blocks.next().is_none());
     }
 }

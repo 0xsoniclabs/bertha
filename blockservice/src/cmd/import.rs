@@ -17,7 +17,7 @@
 use std::{fs::File, io::BufReader, path::Path};
 
 use bertha_types::{Block, Hash, HexConvert};
-use genesis_parser::{EraDir, GFile};
+use genesis_parser::{EreDir, GFile};
 use prost::Message;
 
 use crate::{
@@ -31,9 +31,9 @@ const BATCH_SIZE: usize = 100_000_000; // in bytes
 
 /// Imports blocks from a directory containing `.ere` or `.erae` files into the database located in
 /// `app_dir`, and optionally verifies the parent hashes.
-pub fn import_erae(
+pub fn import_ere(
     app_dir: impl AsRef<Path>,
-    erae_dir_path: impl AsRef<Path>,
+    ere_dir_path: impl AsRef<Path>,
     chain_id: u64,
     verify: bool,
     cancel_indicator: &impl CancelIndicator,
@@ -41,8 +41,8 @@ pub fn import_erae(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (cfg, mut db) = open_app_dir(app_dir, false)?;
 
-    let era_dir = EraDir::open(erae_dir_path)?;
-    let blocks = era_dir.blocks();
+    let ere_dir = EreDir::open(ere_dir_path)?;
+    let blocks = ere_dir.blocks();
 
     import(
         cfg,
@@ -266,7 +266,7 @@ mod tests {
     type EmptyResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
     #[rstest::rstest]
-    #[case::import_erae(|path: &Path, w: &mut Vec<u8>| import_erae(path, "somepath", 123, true, &CancellationToken::new(), w))]
+    #[case::import_ere(|path: &Path, w: &mut Vec<u8>| import_ere(path, "somepath", 123, true, &CancellationToken::new(), w))]
     #[case::import_gfile(|path: &Path, w: &mut Vec<u8>| import_gfile(path, "somepath", true, &CancellationToken::new(), w))]
     fn import_function_fails_if_app_dir_is_not_initialized(
         #[case] run: fn(&Path, &mut Vec<u8>) -> EmptyResult,

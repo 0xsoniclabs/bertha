@@ -15,11 +15,11 @@
 // along with Bertha. If not, see <http://www.gnu.org/licenses/>.
 
 pub use crate::{
-    era_dir::EraDir,
+    ere_dir::EreDir,
     error::{Error, GFileError},
     g_file::{GFile, test_utils::generate_test_genesis},
 };
 
-mod era_dir;
+mod ere_dir;
 mod error;
 mod g_file;
