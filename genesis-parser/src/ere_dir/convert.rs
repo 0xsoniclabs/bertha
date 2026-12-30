@@ -14,14 +14,23 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with Bertha. If not, see <http://www.gnu.org/licenses/>.
 
-use alloy_consensus::{EthereumTxEnvelope, Header, TxEip4844Variant, TxType};
+use alloy_consensus::{
+    BlockBody, Eip658Value, EthereumTxEnvelope, Header, TxEip4844Variant, TxType,
+};
 use alloy_eips::{eip2930::AccessList, eip7702::SignedAuthorization};
 use bertha_types::{
-    AccessListEntry, Block, SetCodeAuthorization, Transaction, TransactionType, U256,
+    AccessListEntry, Block, Log, OmmerHeader, PostStateOrStatus, SetCodeAuthorization, Transaction,
+    TransactionReceipt, TransactionType, U256, Withdrawal,
+};
+use reth_era::{
+    common::decode::DecodeCompressedRlp,
+    ere::types::execution::{BlockTuple, SlimReceipt},
 };
 
+use crate::Error;
+
 /// Converts a [`TxType`] to a [`TransactionType`].
-pub fn convert_tx_type(tx_type: TxType) -> TransactionType {
+fn convert_tx_type(tx_type: TxType) -> TransactionType {
     match tx_type {
         TxType::Legacy => TransactionType::Legacy,
         TxType::Eip2930 => TransactionType::AccessList,
@@ -61,7 +70,7 @@ fn convert_authorization_list(
 }
 
 /// Converts an [`EthereumTxEnvelope<TxEip4844Variant>`] to a [`Transaction`].
-pub fn convert_transaction(transaction: EthereumTxEnvelope<TxEip4844Variant>) -> Transaction {
+fn convert_transaction(transaction: EthereumTxEnvelope<TxEip4844Variant>) -> Transaction {
     match transaction {
         EthereumTxEnvelope::Legacy(signed) => {
             let sig = signed.signature();
@@ -192,9 +201,72 @@ pub fn convert_transaction(transaction: EthereumTxEnvelope<TxEip4844Variant>) ->
     }
 }
 
-/// Converts a [`Header`] to a [`Block`] without transactions, receipts, withdrawals and ommers.
-pub fn header_only_block(header: &Header) -> Block {
-    Block {
+/// Converts a [`SlimReceipt`] to a [`TransactionReceipt`].
+fn convert_slim_receipt(receipt: SlimReceipt) -> TransactionReceipt {
+    let transaction_type = convert_tx_type(receipt.tx_type);
+    TransactionReceipt {
+        transaction_type,
+        post_state_or_status: match receipt.status {
+            Eip658Value::Eip658(s) => PostStateOrStatus::Status(s as u64),
+            Eip658Value::PostState(state) => PostStateOrStatus::PostState(state.0),
+        },
+        cumulative_gas_used: receipt.cumulative_gas_used,
+        logs: receipt
+            .logs
+            .into_iter()
+            .map(|log| Log {
+                address: log.address.0.0,
+                topics: log.data.topics().iter().map(|t| t.0).collect(),
+                data: log.data.data.to_vec(),
+            })
+            .collect(),
+    }
+}
+
+/// Converts an ere [`BlockTuple`] to a [`Block`].
+pub fn convert_block(block: &BlockTuple) -> Result<Block, Error> {
+    let header: Header = block.header.decode()?;
+    let body = block
+        .body
+        .decode::<BlockBody<EthereumTxEnvelope<TxEip4844Variant>>>()?;
+    let transactions = body
+        .transactions
+        .into_iter()
+        .map(convert_transaction)
+        .collect();
+    let ommer_headers = body
+        .ommers
+        .iter()
+        .map(|h| OmmerHeader {
+            beneficiary: h.beneficiary.0.0,
+            number: h.number,
+        })
+        .collect();
+    let withdrawals = body
+        .withdrawals
+        .map(|ws| {
+            ws.into_iter()
+                .map(|w| Withdrawal {
+                    index: w.index,
+                    validator_index: w.validator_index,
+                    address: w.address.0.0,
+                    amount: w.amount,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let receipts = block
+        .receipts
+        .as_ref()
+        .map(|compressed| {
+            compressed
+                .decode_receipts()
+                .map(|receipts| receipts.into_iter().map(convert_slim_receipt).collect())
+        })
+        .transpose()?
+        .unwrap_or_default();
+
+    Ok(Block {
         parent_hash: header.parent_hash.0,
         ommers_hash: header.ommers_hash.0,
         beneficiary: header.beneficiary.0.0,
@@ -206,17 +278,118 @@ pub fn header_only_block(header: &Header) -> Block {
         extra_data: header.extra_data.0.to_vec(),
         prev_randao: header.mix_hash.0,
         nonce: header.nonce.0,
-        transactions: Vec::new(),
-        receipts: Vec::new(),
+        transactions,
+        receipts,
         base_fee_per_gas: header.base_fee_per_gas.map(U256::from),
         withdrawals_root: header.withdrawals_root.map(|w| w.0),
-        withdrawals: Vec::new(),
+        withdrawals,
         blob_gas_used: header.blob_gas_used,
         excess_blob_gas: header.excess_blob_gas,
         parent_beacon_block_root: header.parent_beacon_block_root.map(|r| r.0),
         requests_hash: header.requests_hash.map(|h| h.0),
-        ommer_headers: Vec::new(),
+        ommer_headers,
         verkle_state_root: None,
         binary_state_root: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use alloy_consensus::{ReceiptEnvelope, SignableTransaction, TxEip1559, proofs};
+    use alloy_eips::eip4895;
+    use alloy_primitives::{self as primitives, Address, B256, Signature};
+    use bertha_types::compute_root_hash;
+    use reth_era::ere::types::execution::{
+        CompressedBody, CompressedHeader, CompressedSlimReceipts,
+    };
+
+    use super::*;
+
+    #[test]
+    fn convert_block_preserves_block_hash_withdrawals_and_ommers() {
+        let transaction = TxEip1559 {
+            chain_id: 1,
+            nonce: 2,
+            gas_limit: 3,
+            max_fee_per_gas: 4,
+            max_priority_fee_per_gas: 5,
+            to: Address::repeat_byte(6).into(),
+            value: primitives::U256::from(7),
+            input: vec![8].into(),
+            ..Default::default()
+        };
+        let signature = Signature::new(primitives::U256::from(9), primitives::U256::from(10), true);
+        let transactions: Vec<EthereumTxEnvelope<TxEip4844Variant>> =
+            vec![transaction.into_signed(signature).into()];
+        let receipt = SlimReceipt {
+            tx_type: TxType::Eip1559,
+            status: true.into(),
+            cumulative_gas_used: 14,
+            logs: vec![primitives::Log::new_unchecked(
+                Address::repeat_byte(11),
+                vec![B256::repeat_byte(12)],
+                vec![13].into(),
+            )],
+        };
+        let receipt_with_bloom = ReceiptEnvelope::from(receipt.clone());
+        let withdrawals = vec![eip4895::Withdrawal {
+            index: 15,
+            validator_index: 16,
+            address: Address::repeat_byte(17),
+            amount: 18,
+        }];
+        let ommer = Header {
+            beneficiary: Address::repeat_byte(19),
+            number: 20,
+            ..Default::default()
+        };
+        let header = Header {
+            parent_hash: B256::repeat_byte(21),
+            ommers_hash: B256::repeat_byte(22),
+            beneficiary: Address::repeat_byte(23),
+            state_root: B256::repeat_byte(24),
+            transactions_root: proofs::calculate_transaction_root(&transactions),
+            receipts_root: proofs::calculate_receipt_root(&[&receipt_with_bloom]),
+            logs_bloom: *receipt_with_bloom.logs_bloom(),
+            difficulty: primitives::U256::from(25),
+            number: 26,
+            gas_limit: 27,
+            gas_used: 14,
+            timestamp: 28,
+            extra_data: vec![29].into(),
+            mix_hash: B256::repeat_byte(30),
+            nonce: [31; 8].into(),
+            base_fee_per_gas: Some(32),
+            withdrawals_root: Some(proofs::calculate_withdrawals_root(&withdrawals)),
+            blob_gas_used: Some(33),
+            excess_blob_gas: Some(34),
+            parent_beacon_block_root: Some(B256::repeat_byte(35)),
+            requests_hash: Some(B256::repeat_byte(36)),
+            ..Default::default()
+        };
+        let body = BlockBody {
+            transactions,
+            ommers: vec![ommer],
+            withdrawals: Some(withdrawals.into()),
+        };
+        let tuple = BlockTuple::new(
+            CompressedHeader::from_header(&header).unwrap(),
+            CompressedBody::from_body(&body).unwrap(),
+        )
+        .with_receipts(CompressedSlimReceipts::from_receipts(&[receipt]).unwrap());
+
+        let block = convert_block(&tuple).unwrap();
+        assert_eq!(block.to_header().compute_hash(), header.hash_slow().0);
+        assert_eq!(
+            Some(compute_root_hash(&block.withdrawals)),
+            block.withdrawals_root
+        );
+        assert_eq!(
+            block.ommer_headers,
+            [OmmerHeader {
+                beneficiary: [19; 20],
+                number: 20
+            }]
+        );
     }
 }

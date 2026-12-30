@@ -27,7 +27,7 @@ Usage: blockservice [OPTIONS] <COMMAND>
 Commands:
   init                         Initialize a new block database
   import-gfile                 Import all blocks from the specified snapshot (`.g`) file into the block database, and optionally also verify the parent hashes
-  import-erae                  Import all blocks from the specified directory (which is expected to contain `.ere` or `.erae` files) into the block database, and optionally also verify the parent hashes. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
+  import-ere                   Import all blocks from the specified directory (which is expected to contain `.ere` or `.erae` files) into the block database, and optionally also verify the parent hashes. The blocks are stored under the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-rules-update-heights  Import rules update heights from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-corrections           Import corrections from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
   import-failed-bundles        Import failed bundles from a JSON file into the block database for the specified chain, which can be a name (e.g. `sonic`, `sepolia`) or a numeric ID
@@ -89,7 +89,7 @@ wget --recursive --no-parent https://hoodi.ere.nimbus.team
 
 Import ere/erae files.
 ```sh
-cargo run --release -- import-erae </path/to/erae-directory> <chain-id-or-name> [--verify]
+cargo run --release -- import-ere </path/to/ere-directory> <chain-id-or-name> [--verify]
 ```
 
 ### Import rules update heights
