@@ -44,12 +44,12 @@ jobs:
       with:
         packages: librocksdb-dev
     - name: golangci-lint go tools
-      uses: golangci/golangci-lint-action@v9
+      uses: golangci/golangci-lint-action@v10
       with:
         version: v2.15.0
         working-directory: go
     - name: golangci-lint test_data_generator
-      uses: golangci/golangci-lint-action@v9
+      uses: golangci/golangci-lint-action@v10
       with:
         version: v2.15.0
         working-directory: utils/test_data_generator
